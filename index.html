@@ -228,7 +228,7 @@ td.out{text-align:left}
   <div class="wrap stats">
     <div class="stat"><b>8.71</b><span>CGPA, up to 6th semester</span></div>
     <div class="stat"><b>6 / 120</b><span>Class rank, Civil Engineering</span></div>
-    <div class="stat"><b>9.87</b><span>FID at 5 NFE, AMED-Solver reproduction</span></div>
+    <div class="stat"><b>5×</b><span>lower FID than Euler at equal compute, AMED-Solver reproduction</span></div>
   </div>
 </div>
 
@@ -530,7 +530,7 @@ const LINKS = {
   github: "https://github.com/Stevenrogers13",
   linkedin: "https://linkedin.com/in/raghavendra-agrawal",
   email: "raghavendra1326agrawal@gmail.com",
-  repos: { backend: "https://github.com/Stevenrogers13/Spring_back_end", amed: "https://github.com/Stevenrogers13/Research_paper_recreation-Diffusion-model-", solver: "https://github.com/Stevenrogers13/Cplusplus_lib" }
+  repos: { backend: "", amed: "", solver: "" }   // e.g. "https://github.com/Stevenrogers13/ecommerce-backend"
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -629,6 +629,8 @@ $$('[data-repo]').forEach(a => {
       if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.dataset.nav === e.target.id));
     }), { rootMargin: '-40% 0px -55% 0px' });
     secs.forEach(s => s && so.observe(s));
+    const hero = $('.hero');
+    if (hero) new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.remove('on')); }), { rootMargin: '-40% 0px -55% 0px' }).observe(hero);
   }
 })();
 
