@@ -128,6 +128,15 @@ select,input[type=range]{font-family:var(--body);font-size:15px}
 select{padding:9px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-width:190px}
 input[type=range]{width:220px;accent-color:var(--brass-fill)}
 .tolv{text-transform:none;letter-spacing:0;font-family:var(--mono);font-size:14px;color:var(--ink)}
+.custom{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px dashed var(--line);border-radius:8px}
+.custom[hidden]{display:none}
+.field.grow{flex:1 1 240px}
+input[type=text],input[type=number]{font-family:var(--mono);font-size:15px;padding:9px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-width:0;width:100%}
+input[type=number]{width:110px}
+.opt{text-transform:none;letter-spacing:0;font-size:12px}
+.cerr{min-height:1.3em;font-size:14px;color:#d0453b}
+.ex{font-family:var(--mono);font-size:13px;padding:2px 8px;margin:2px 2px 2px 0;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.ex:hover{border-color:var(--brass-fill)}
 .mchips{display:flex;flex-wrap:wrap;gap:8px}
 .mchip{display:inline-flex;align-items:center;gap:8px;font-family:var(--body);font-size:14px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .mchip[aria-pressed="false"]{opacity:.45}
@@ -323,7 +332,7 @@ td.out{text-align:left}
   <div class="wrap">
     <div class="sec-head reveal">
       <h2>Solver lab</h2>
-      <p>The same root-finding methods as the C++ library, running here in your browser. Pick an equation and a tolerance, then watch how fast each method closes in on the root. Hover the chart to read the error at each iteration.</p>
+      <p>The same seven root-finding methods as the C++ library, running here in your browser. The curated set below is picked to show what the library is for: no single method wins everywhere, so it ships bracketing methods for guarantees and open methods for speed, under one stopping rule so the comparison is fair. Or choose “Enter your own equation” and test it on your own function.</p>
     </div>
     <div class="panel reveal">
       <div class="demo-controls">
@@ -331,6 +340,17 @@ td.out{text-align:left}
         <div class="field"><label for="tolRange">Tolerance <span class="tolv" id="tolVal">1e-12</span></label><input type="range" id="tolRange" min="2" max="14" step="1" value="12"></div>
         <button class="btn gold" id="runBtn" type="button" style="color:#0f1b2d">Replay animation</button>
       </div>
+      <form class="custom" id="customBox" hidden autocomplete="off">
+        <div class="demo-controls">
+          <div class="field grow"><label for="cFx">Your equation</label><input type="text" id="cFx" spellcheck="false" maxlength="120" placeholder="x^3 - 2x - 5" value="x^3 - 2x - 5"></div>
+          <div class="field"><label for="cA">Bracket a</label><input type="number" id="cA" step="any" value="2"></div>
+          <div class="field"><label for="cB">Bracket b</label><input type="number" id="cB" step="any" value="3"></div>
+          <div class="field"><label for="cX0">Start x₀ <span class="opt">(optional)</span></label><input type="number" id="cX0" step="any" placeholder="midpoint"></div>
+          <button class="btn gold" type="submit" style="color:#0f1b2d">Solve</button>
+        </div>
+        <div class="cerr" id="cErr" role="alert"></div>
+        <div class="hint">Write f(x) or “left = right”. Use x, numbers, + − * / ^, brackets, pi, e and sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt abs cbrt. Examples: <button type="button" class="ex" data-f="cos(x) = x" data-a="0" data-b="1">cos(x) = x</button> <button type="button" class="ex" data-f="2^x = 10" data-a="0" data-b="5">2^x = 10</button> <button type="button" class="ex" data-f="x*sin(x) - 1" data-a="0" data-b="2">x·sin(x) − 1</button> <button type="button" class="ex" data-f="x^2 - 2" data-a="0" data-b="1">x² − 2 (no sign change)</button></div>
+      </form>
       <div class="eqline" id="eqLine"></div>
       <div class="mchips" id="mchips" role="group" aria-label="Methods to show"></div>
       <div class="chartbox" id="chartbox">
@@ -339,7 +359,7 @@ td.out{text-align:left}
       </div>
       <div class="callout" id="eqNote" aria-live="polite"></div>
       <div class="tablewrap"><table aria-label="Results per method"><thead><tr><th>Method</th><th>Iterations</th><th>f evals</th><th>f′ evals</th><th>Final error</th><th style="text-align:left">Outcome</th></tr></thead><tbody id="tbody"></tbody></table></div>
-      <div class="hint">Stopping rule for every method: last step (or bracket width) at most the tolerance, up to 200 iterations. Brackets and start points are fixed per equation. Newton uses the exact derivative.</div>
+      <div class="hint">Stopping rule for every method: last step (or bracket width) at most the tolerance, up to 200 iterations. Curated equations come with fixed brackets and start points and Newton uses the exact derivative. For your own equation, you set the bracket and start point, and Newton uses a numerical derivative.</div>
     </div>
   </div>
 </section>
@@ -509,6 +529,108 @@ const SOLVERS = (() => {
     { id: 'triple', label: '(x−1)³eˣ = 0', tex: 'f(x) = (x−1)³·eˣ', f: x => (x - 1) ** 3 * Math.exp(x), df: x => (x - 1) ** 2 * Math.exp(x) * (x + 2), a: 0, b: 2.5, x0: 2, root: 1, note: 'A triple root. Every fast method degrades to linear convergence, and bisection can win.' }
   ];
 
+
+  /* Safe expression parser for custom equations: no eval, only a fixed grammar. */
+  const FUNCS = { sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, exp: Math.exp, ln: Math.log, log: Math.log10, sqrt: Math.sqrt, abs: Math.abs, cbrt: Math.cbrt };
+  const CONSTS = { pi: Math.PI, e: Math.E };
+
+  function parseExpr(src) {
+    const s = src.toLowerCase().replace(/\s+/g, '').replace(/π/g, 'pi').replace(/×/g, '*').replace(/−/g, '-');
+    let i = 0;
+    const fail = m => { throw new Error(m); };
+    const peek = () => s[i];
+    function number() {
+      const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/.exec(s.slice(i));
+      if (!m) fail('Unexpected "' + (s[i] || 'end') + '"');
+      i += m[0].length; return { t: 'n', v: parseFloat(m[0]) };
+    }
+    function primary() {
+      const c = peek();
+      if (c === undefined) fail('Expression ends too soon');
+      if (c === '(') { i++; const n = sum(); if (peek() !== ')') fail('Missing )'); i++; return n; }
+      if (/[0-9.]/.test(c)) return number();
+      const m = /^[a-z]+/.exec(s.slice(i));
+      if (!m) fail('Unexpected "' + c + '"');
+      let name = m[0];
+      if (name === 'x') { i++; return { t: 'x' }; }
+      if (FUNCS[name]) {
+        i += name.length;
+        if (peek() !== '(') fail(name + ' needs brackets, like ' + name + '(x)');
+        i++; const a = sum(); if (peek() !== ')') fail('Missing )'); i++;
+        return { t: 'f', fn: FUNCS[name], a };
+      }
+      if (name in CONSTS) { i += name.length; return { t: 'n', v: CONSTS[name] }; }
+      if (name[0] === 'x') { i++; return { t: 'x' }; }   // handles things like "xe" via implicit multiplication
+      fail('Unknown name "' + name + '"');
+    }
+    function power() {
+      const base = primary();
+      if (peek() === '^') { i++; const ex = unary(); return { t: 'b', op: '^', l: base, r: ex }; }
+      return base;
+    }
+    function unary() {
+      if (peek() === '-') { i++; return { t: 'neg', a: unary() }; }
+      if (peek() === '+') { i++; return unary(); }
+      return power();
+    }
+    function product() {
+      let n = unary();
+      for (;;) {
+        const c = peek();
+        if (c === '*' || c === '/') { i++; n = { t: 'b', op: c, l: n, r: unary() }; }
+        else if (c !== undefined && c !== '+' && c !== '-' && c !== ')' && c !== '^') n = { t: 'b', op: '*', l: n, r: power() }; // implicit: 2x, 3(x+1), x sin(x)
+        else return n;
+      }
+    }
+    function sum() {
+      let n = product();
+      while (peek() === '+' || peek() === '-') { const op = s[i++]; n = { t: 'b', op, l: n, r: product() }; }
+      return n;
+    }
+    const tree = sum();
+    if (i < s.length) fail('Unexpected "' + s[i] + '"');
+    return tree;
+  }
+  function evalTree(n, x) {
+    switch (n.t) {
+      case 'n': return n.v;
+      case 'x': return x;
+      case 'neg': return -evalTree(n.a, x);
+      case 'f': return n.fn(evalTree(n.a, x));
+      default: {
+        const l = evalTree(n.l, x), r = evalTree(n.r, x);
+        return n.op === '+' ? l + r : n.op === '-' ? l - r : n.op === '*' ? l * r : n.op === '/' ? l / r : Math.pow(l, r);
+      }
+    }
+  }
+
+  /* Build an equation object from text. "lhs = rhs" becomes lhs - rhs. Throws Error with a readable message. */
+  function customEquation(text, a, b, x0) {
+    text = String(text).trim();
+    if (!text) throw new Error('Enter an equation, for example x^3 - 2x - 5');
+    if (text.length > 120) throw new Error('Equation is too long (120 characters max)');
+    const parts = text.split('=');
+    if (parts.length > 2) throw new Error('Use at most one "="');
+    const tree = parts.length === 2 ? { t: 'b', op: '-', l: parseExpr(parts[0]), r: parseExpr(parts[1]) } : parseExpr(parts[0]);
+    if (![a, b, x0].every(fin)) throw new Error('Bracket and start point must be numbers');
+    if (!(a < b)) throw new Error('Bracket needs a < b');
+    const f = x => evalTree(tree, x);
+    const df = x => { const h = 1e-6 * Math.max(1, Math.abs(x)); return (f(x + h) - f(x - h)) / (2 * h); };
+    if (![a, b, x0].every(v => fin(f(v)))) throw new Error('f(x) is not defined at one of the points you gave');
+    const eq = { id: 'custom', custom: true, label: 'Custom equation', tex: 'f(x) = ' + text, f, df, a, b, x0 };
+    // reference root: Brent to machine precision if bracketed, otherwise the best converged open method
+    const br = brent(eq, a, b, 1e-15);
+    if (br.status === 'ok' && fin(br.root) && Math.abs(f(br.root)) < 1e-8 * Math.max(1, Math.abs(f(a)), Math.abs(f(b)))) {
+      eq.root = br.root; eq.note = 'Your equation. Reference root found by Brent to machine precision. Newton uses a numerical derivative here.';
+    } else {
+      const cand = [secant(eq, a, b, 1e-14), newton(eq, x0, 1e-14), steffensen(eq, x0, 1e-14)]
+        .filter(r => r.status === 'ok' && fin(r.root)).sort((p, q) => Math.abs(f(p.root)) - Math.abs(f(q.root)));
+      if (!cand.length || Math.abs(f(cand[0].root)) > 1e-8) throw new Error('No root found. Try a different bracket or start point, or one where f changes sign');
+      eq.root = cand[0].root; eq.note = 'The bracket does not contain a sign change, so the bracketing methods will report "No bracket". Reference root taken from the open methods.';
+    }
+    return eq;
+  }
+
   function runAll(eq, tol) {
     return METHODS.map(m => {
       let r;
@@ -519,9 +641,9 @@ const SOLVERS = (() => {
       return Object.assign({ method: m, errs, finalErr, onTarget }, r);
     });
   }
-  return { METHODS, EQUATIONS, runAll };
+  return { METHODS, EQUATIONS, runAll, customEquation };
 })();
-
+if (typeof module !== 'undefined') module.exports = SOLVERS;
 
 </script>
 <script>
@@ -530,7 +652,11 @@ const LINKS = {
   github: "https://github.com/Stevenrogers13",
   linkedin: "https://linkedin.com/in/raghavendra-agrawal",
   email: "raghavendra1326agrawal@gmail.com",
-  repos: { backend: "https://github.com/Stevenrogers13/Spring_back_end", amed: "https://github.com/Stevenrogers13/Research_paper_recreation-Diffusion-model-", solver: "https://github.com/Stevenrogers13/Cplusplus_lib" }
+  repos: {
+    backend: "https://github.com/Stevenrogers13/Spring_back_end",
+    amed: "https://github.com/Stevenrogers13/Research_paper_recreation-Diffusion-model-",
+    solver: "https://github.com/Stevenrogers13/Cplusplus_lib"
+  }   // e.g. "https://github.com/Stevenrogers13/ecommerce-backend"
 };
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -678,7 +804,12 @@ $$('[data-repo]').forEach(a => {
   const state = { eq: EQUATIONS[0], n: 12, active: new Set(METHODS.map(m => m.id)), results: [], upTo: Infinity, raf: 0, layout: null };
   const STATUS = { ok: 'Converged', maxiter: 'Iteration limit', diverged: 'Diverged', derivzero: 'Derivative is zero', stagnated: 'Stagnated', nobracket: 'No bracket' };
 
-  EQUATIONS.forEach(e => { const o = document.createElement('option'); o.value = e.id; o.textContent = e.label; sel.appendChild(o); });
+  const g1 = document.createElement('optgroup'); g1.label = 'Curated set: where each method wins or fails';
+  EQUATIONS.forEach(e => { const o = document.createElement('option'); o.value = e.id; o.textContent = e.label; g1.appendChild(o); });
+  const g2 = document.createElement('optgroup'); g2.label = 'Your own';
+  const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'Enter your own equation…'; g2.appendChild(oc);
+  sel.append(g1, g2);
+  const cbox = $('#customBox'), cErr = $('#cErr');
 
   function markPath(kind, cx, cy, r) {
     switch (kind) {
@@ -769,7 +900,23 @@ $$('[data-repo]').forEach(a => {
   }
 
   function refresh(animate) { compute(); state.upTo = Infinity; render(); if (animate) play(); }
-  sel.addEventListener('change', () => { state.eq = EQUATIONS.find(e => e.id === sel.value); refresh(true); });
+  function solveCustom() {
+    const num = id => { const v = $(id).value.trim(); return v === '' ? NaN : +v; };
+    const a = num('#cA'), b = num('#cB'), x0 = $('#cX0').value.trim() === '' ? (a + b) / 2 : num('#cX0');
+    try {
+      state.eq = SOLVERS.customEquation($('#cFx').value, a, b, x0);
+      cErr.textContent = ''; refresh(true);
+    } catch (err) { cErr.textContent = err.message + ' The chart below still shows the previous equation.'; }
+  }
+  sel.addEventListener('change', () => {
+    const custom = sel.value === 'custom';
+    cbox.hidden = !custom; cErr.textContent = '';
+    if (custom) solveCustom(); else { state.eq = EQUATIONS.find(e => e.id === sel.value); refresh(true); }
+  });
+  cbox.addEventListener('submit', ev => { ev.preventDefault(); solveCustom(); });
+  $$('.ex', cbox).forEach(b => b.addEventListener('click', () => {
+    $('#cFx').value = b.dataset.f; $('#cA').value = b.dataset.a; $('#cB').value = b.dataset.b; $('#cX0').value = ''; solveCustom();
+  }));
   rng.addEventListener('input', () => { state.n = +rng.value; cancelAnimationFrame(state.raf); refresh(false); });
   $('#runBtn').addEventListener('click', () => { compute(); play(); });
 
