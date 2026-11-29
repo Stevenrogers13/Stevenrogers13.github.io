@@ -135,6 +135,10 @@ input[type=text],input[type=number]{font-family:var(--mono);font-size:15px;paddi
 input[type=number]{width:110px}
 .opt{text-transform:none;letter-spacing:0;font-size:12px}
 .cerr{min-height:1.3em;font-size:14px;color:#d0453b}
+.btn.ghost{color:var(--ink);border-color:var(--line);background:transparent}
+.btn.ghost:hover{border-color:var(--brass-fill)}
+.cfound{font-size:14px;color:var(--muted);min-height:1.3em}
+.cfound .ex{margin-left:6px}
 .ex{font-family:var(--mono);font-size:13px;padding:2px 8px;margin:2px 2px 2px 0;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .ex:hover{border-color:var(--brass-fill)}
 .mchips{display:flex;flex-wrap:wrap;gap:8px}
@@ -347,9 +351,11 @@ td.out{text-align:left}
           <div class="field"><label for="cB">Bracket b</label><input type="number" id="cB" step="any" value="3"></div>
           <div class="field"><label for="cX0">Start x₀ <span class="opt">(optional)</span></label><input type="number" id="cX0" step="any" placeholder="midpoint"></div>
           <button class="btn gold" type="submit" style="color:#0f1b2d">Solve</button>
+          <button class="btn ghost" type="button" id="cFind" title="Scan x from −20 to 20 for a sign change">Find bracket</button>
         </div>
         <div class="cerr" id="cErr" role="alert"></div>
-        <div class="hint">Write f(x) or “left = right”. Use x, numbers, + − * / ^, brackets, pi, e and sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt abs cbrt. Examples: <button type="button" class="ex" data-f="cos(x) = x" data-a="0" data-b="1">cos(x) = x</button> <button type="button" class="ex" data-f="2^x = 10" data-a="0" data-b="5">2^x = 10</button> <button type="button" class="ex" data-f="x*sin(x) - 1" data-a="0" data-b="2">x·sin(x) − 1</button> <button type="button" class="ex" data-f="x^2 - 2" data-a="0" data-b="1">x² − 2 (no sign change)</button></div>
+        <div class="cfound" id="cFound" aria-live="polite"></div>
+        <div class="hint">Not sure what a and b to use? Press <b>Find bracket</b> and the page scans x from −20 to 20 for you. Write f(x) or “left = right”. Use x, numbers, + − * / ^, brackets, pi, e and sin cos tan asin acos atan sinh cosh tanh exp ln log sqrt abs cbrt. Examples: <button type="button" class="ex" data-f="cos(x) = x" data-a="0" data-b="1">cos(x) = x</button> <button type="button" class="ex" data-f="2^x = 10" data-a="0" data-b="5">2^x = 10</button> <button type="button" class="ex" data-f="x*sin(x) - 1" data-a="0" data-b="2">x·sin(x) − 1</button> <button type="button" class="ex" data-f="x^2 - 2" data-a="0" data-b="1">x² − 2 (no sign change)</button></div>
       </form>
       <div class="eqline" id="eqLine"></div>
       <div class="mchips" id="mchips" role="group" aria-label="Methods to show"></div>
@@ -604,14 +610,41 @@ const SOLVERS = (() => {
     }
   }
 
+  function treeFromText(text) {
+    const parts = text.split('=');
+    if (parts.length > 2) throw new Error('Use at most one "="');
+    return parts.length === 2 ? { t: 'b', op: '-', l: parseExpr(parts[0]), r: parseExpr(parts[1]) } : parseExpr(parts[0]);
+  }
+
+  /* Scan [lo, hi] for sign changes of f. Poles (like tan at pi/2) also flip sign, so each candidate is refined and kept only if |f| shrinks. */
+  function findBrackets(text, lo = -20, hi = 20, n = 800) {
+    text = String(text).trim();
+    if (!text) throw new Error('Enter an equation first');
+    if (text.length > 120) throw new Error('Equation is too long (120 characters max)');
+    const tree = treeFromText(text), f = x => evalTree(tree, x), found = [];
+    const h = (hi - lo) / n;
+    let xp = lo, fp = f(lo);
+    for (let i = 1; i <= n && found.length < 8; i++) {
+      const x = lo + i * h, fx = f(x);
+      if (fin(fp) && fin(fx) && (fp === 0 || fx === 0 || fp * fx < 0)) {
+        let a = xp, b = x, fa = fp, fb = fx;
+        for (let k = 0; k < 50 && fa !== 0 && fb !== 0; k++) { const m = 0.5 * (a + b), fm = f(m); if (!fin(fm)) break; if (fa * fm <= 0) { b = m; fb = fm; } else { a = m; fa = fm; } }
+        if (Math.min(Math.abs(fa), Math.abs(fb)) <= Math.min(Math.abs(fp), Math.abs(fx)) || fp === 0 || fx === 0) {
+          const r = fp === 0 ? xp : fx === 0 ? x : 0.5 * (a + b);
+          if (!found.length || Math.abs(found[found.length - 1].root - r) > 1.5 * h) found.push({ a: xp, b: x, root: r });
+        }
+      }
+      xp = x; fp = fx;
+    }
+    return found.map(c => ({ a: +c.a.toFixed(6), b: +c.b.toFixed(6), approx: +c.root.toFixed(4) }));
+  }
+
   /* Build an equation object from text. "lhs = rhs" becomes lhs - rhs. Throws Error with a readable message. */
   function customEquation(text, a, b, x0) {
     text = String(text).trim();
     if (!text) throw new Error('Enter an equation, for example x^3 - 2x - 5');
     if (text.length > 120) throw new Error('Equation is too long (120 characters max)');
-    const parts = text.split('=');
-    if (parts.length > 2) throw new Error('Use at most one "="');
-    const tree = parts.length === 2 ? { t: 'b', op: '-', l: parseExpr(parts[0]), r: parseExpr(parts[1]) } : parseExpr(parts[0]);
+    const tree = treeFromText(text);
     if (![a, b, x0].every(fin)) throw new Error('Bracket and start point must be numbers');
     if (!(a < b)) throw new Error('Bracket needs a < b');
     const f = x => evalTree(tree, x);
@@ -641,7 +674,7 @@ const SOLVERS = (() => {
       return Object.assign({ method: m, errs, finalErr, onTarget }, r);
     });
   }
-  return { METHODS, EQUATIONS, runAll, customEquation };
+  return { METHODS, EQUATIONS, runAll, customEquation, findBrackets };
 })();
 if (typeof module !== 'undefined') module.exports = SOLVERS;
 
@@ -901,6 +934,7 @@ $$('[data-repo]').forEach(a => {
 
   function refresh(animate) { compute(); state.upTo = Infinity; render(); if (animate) play(); }
   function solveCustom() {
+    if ($('#cA').value.trim() === '' && $('#cB').value.trim() === '') { findBracket(); return; }
     const num = id => { const v = $(id).value.trim(); return v === '' ? NaN : +v; };
     const a = num('#cA'), b = num('#cB'), x0 = $('#cX0').value.trim() === '' ? (a + b) / 2 : num('#cX0');
     try {
@@ -908,6 +942,20 @@ $$('[data-repo]').forEach(a => {
       cErr.textContent = ''; refresh(true);
     } catch (err) { cErr.textContent = err.message + ' The chart below still shows the previous equation.'; }
   }
+  const cFound = $('#cFound');
+  function findBracket() {
+    cErr.textContent = ''; cFound.textContent = '';
+    let list;
+    try { list = SOLVERS.findBrackets($('#cFx').value); } catch (err) { cErr.textContent = err.message; return; }
+    if (!list.length) { cFound.textContent = 'No sign change found for x between −20 and 20. Type your own a and b for a wider range, or the equation may have no real root.'; return; }
+    const use = c => { $('#cA').value = c.a; $('#cB').value = c.b; $('#cX0').value = ''; solveCustom(); };
+    use(list[0]);
+    if (list.length > 1) {
+      cFound.append('Roots found near: ');
+      list.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ex'; b.textContent = 'x ≈ ' + c.approx; b.addEventListener('click', () => use(c)); cFound.appendChild(b); });
+    } else cFound.textContent = 'Bracket found: [' + list[0].a + ', ' + list[0].b + '] (root near ' + list[0].approx + ').';
+  }
+  $('#cFind').addEventListener('click', findBracket);
   sel.addEventListener('change', () => {
     const custom = sel.value === 'custom';
     cbox.hidden = !custom; cErr.textContent = '';
